@@ -768,7 +768,8 @@ async def utage_register(email: str, name: str = "") -> None:
            f"/scenarios/{UTAGE_SCENARIO_ID}/readers")
     fields = {"mail": email}
     if name:
-        fields["name"] = name
+        # UTAGE側の項目名は reader_name（name ではない。2026-12-06に実機で確認）
+        fields["reader_name"] = name
     try:
         async with httpx.AsyncClient(timeout=15) as http:
             res = await http.post(
