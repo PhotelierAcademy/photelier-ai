@@ -749,6 +749,43 @@ class SignupCompleteRequest(BaseModel):
     password: str
 
 
+# ---- UTAGEの「サロン入会の方用」シナリオに自動で登録する ----
+# 2026-12-06 追加。それまでは決済後の画面にLINEのボタンを置く予定だったが、
+# ボタンは押されない（実際に入口で止まった方がいる）ので、こちらで登録してしまう。
+# ★ ここが失敗しても、お申し込みは絶対に止めない（お支払いは済んでいるので）。
+
+UTAGE_API_KEY     = os.getenv("UTAGE_API_KEY", "").strip()
+UTAGE_ACCOUNT_ID  = os.getenv("UTAGE_ACCOUNT_ID", "RBK7qCkiogEU").strip()   # LINE1（世界観フォト メイン）
+UTAGE_SCENARIO_ID = os.getenv("UTAGE_SCENARIO_ID", "BOGdKcsrBAIx").strip()  # 【シナリオ5】Photelierサロン入会の方用
+
+
+async def utage_register(email: str, name: str = "") -> None:
+    """サロンに入っていただいた方を、UTAGEのシナリオ5に登録する。"""
+    if not UTAGE_API_KEY:
+        print("ℹ️ UTAGE_API_KEY が未設定なので、シナリオ登録はしませんでした")
+        return
+    url = (f"https://api.utage-system.com/v1/accounts/{UTAGE_ACCOUNT_ID}"
+           f"/scenarios/{UTAGE_SCENARIO_ID}/readers")
+    fields = {"mail": email}
+    if name:
+        fields["name"] = name
+    try:
+        async with httpx.AsyncClient(timeout=15) as http:
+            res = await http.post(
+                url,
+                headers={"Authorization": f"Bearer {UTAGE_API_KEY}",
+                         "Content-Type": "application/json",
+                         "Accept": "application/json"},
+                json={"scenario_fields": fields, "opt_in_confirmed": True},
+            )
+        if res.status_code >= 400:
+            print(f"⚠️ UTAGEシナリオ登録に失敗 ({email}): {res.status_code} {res.text[:300]}")
+        else:
+            print(f"✅ UTAGEシナリオ5に登録しました ({email})")
+    except Exception as e:
+        print(f"⚠️ UTAGEシナリオ登録でエラー ({email}): {e}")
+
+
 @app.post("/api/signup-complete")
 async def signup_complete(request: SignupCompleteRequest):
     """決済直後にパスワードを決めてもらい、会員を発行してそのままログインさせる。"""
@@ -801,6 +838,9 @@ async def signup_complete(request: SignupCompleteRequest):
         raise HTTPException(status_code=500,
                             detail="お支払いは完了していますが、登録の最後で止まりました。"
                                    "お手数ですがさちえ先生にご連絡ください（二重にお支払いは発生しません）")
+
+    # UTAGEの「サロン入会の方用」シナリオに登録する（失敗してもお申し込みは止めない）
+    await utage_register(email, name)
 
     return await login(LoginRequest(email=email, password=request.password))
 

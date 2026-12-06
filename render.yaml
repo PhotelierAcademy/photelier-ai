@@ -17,3 +17,6 @@ services:
         sync: false
       - key: UPSELL_PRICE_JPY
         sync: false
+      # UTAGEの「サロン入会の方用」シナリオに自動登録するため（2026-12-06 追加）
+      - key: UTAGE_API_KEY
+        sync: false
